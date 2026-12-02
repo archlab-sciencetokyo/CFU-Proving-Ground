@@ -57,7 +57,7 @@ If you are using [ACRi Room](https://gw.acri.c.titech.ac.jp/wp/), these paths ar
 
 ### Gowin EDA environment variables
 
-To build and program the Tang Nano 20K, specify the installation
+To build and program Tang Nano 9K or 20K, specify the installation
 directories of Gowin EDA and Gowin Programmer.
 
 For example, if they are installed under `$HOME/gowin`, set the
@@ -74,7 +74,7 @@ The Makefile derives the following paths from these variables:
 | `GOWIN_SH` | Gowin command-line shell (`$GOWIN_IDE/bin/gw_sh`) |
 | `GOWIN_LIB_PATH` | Gowin EDA library directory (`$GOWIN_IDE/lib`) |
 | `GOWIN_PROGRAMMER` | Gowin Programmer CLI (`$GOWIN_PROGRAMMER_DIR/programmer_cli`) |
-| `GOWIN_DEVICE` | Programmer device name; the default is `GW2AR-18C` |
+| `GOWIN_DEVICE` | Programmer device name; `GW1NR-9C` for 9K, `GW2AR-18C` for 20K |
 
 On the verified Ubuntu x86-64 environment, Gowin EDA requires the
 system FreeType library to be preloaded:
@@ -107,18 +107,33 @@ The simulation will not finish. Please press Ctrl + C in the terminal to end the
 
 ## Step (4) : Run the RISC-V processor on an FPGA board
 
+Program builds remove unused functions and data by default using
+`-ffunction-sections -fdata-sections -Wl,--gc-sections`. The linker script
+retains `.text.init` so startup code is preserved. `PROG_CFLAGS` and
+`PROG_LDFLAGS` can override these defaults. Functions referenced only by
+hardware or assembly require explicit linker retention when necessary.
+
 Memory initialization files `memi.txt` and `memd.txt` are compiled from `main.c` with the following command.
 ```
 $ make prog
 ```
 
-The default FPGA board is Arty A7.
-If you want to use Nexys A7, modify `Makefile` to use `TARGET=nexys_a7`.
-If you want to use Cmod A7, modify `Makefile` to use `TARGET=cmod_a7`.
-If you want to use Tang Nano 20K, modify `Makefile` to use `TARGET=tangnano20k`.
+Select the board using `TARGET` in `Makefile`, or pass `TARGET` on the command line.
+
+| Board | TARGET |
+|---|---|
+| Arty A7 | `arty_a7` |
+| Nexys A7 | `nexys_a7` |
+| Cmod A7 | `cmod_a7` |
+| Tang Nano 9K | `tangnano9k` |
+| Tang Nano 20K | `tangnano20k` |
+
+Adjust `IMEM_SIZE` and `DMEM_SIZE` in `config.vh` to fit the application
+and the selected FPGA. `make prog` synchronizes `app/link.ld` with these
+values; selecting a board does not change the memory sizes automatically.
 
 Copy build.tcl and the appropriate constraint files using the following command.
-Vivado targets use `main.xdc`, while Tang Nano 20K uses both `main.cst` and `main.sdc`.
+Vivado targets use `main.xdc`, while Tang Nano 9K and 20K use both `main.cst` and `main.sdc`.
 Run this initialization after selecting a target and whenever the target changes.
 ```
 $ make init
@@ -129,8 +144,17 @@ Generate a bitstream file with the following command:
 $ make bit
 ```
 For Vivado targets, the generated bitstream is copied to `build/main.bit`.
-For Tang Nano 20K, it is copied to `build/main.fs`.
-Configure and run FPGA with this `main.bit` or `mian.fs`.
+For Tang Nano 9K and 20K, it is copied to `build/main.fs`.
+Configure and run the FPGA with `make conf` (see below).
+Pass the same `TARGET` to `make init`, `make bit`, and `make conf`.
+For example, for Tang Nano 9K:
+
+```bash
+make init TARGET=tangnano9k
+make prog
+make bit TARGET=tangnano9k
+make conf TARGET=tangnano9k
+```
 When the FPGA is configured, an application displays many random characters, similar to the simulation.
 
 > [!NOTE]
@@ -142,10 +166,16 @@ When the FPGA is configured, an application displays many random characters, sim
 > ![nexys](figures/nexys.JPEG)
 >
 
+For each board, connect the ST7789 signals according to its constraint file
+in `constr/` (`.xdc` for Vivado, `.cst` for Gowin). Adjust the assignments
+to match the actual wiring, then rerun `make init`. The Tang Nano targets
+have no LCD CS output, so connect LCD CS to GND for continuous selection.
+
 ## Memory Map
 The default memory map is shown below.
 The sizes of instruction memory and data memory can be changed in `config.vh`.
-If you change the size of the data memory, please appropriately modify the LENGTH of dmem in `app/link.ld`.
+At the start of `make prog`, `app/link.ld` memory lengths are automatically
+synchronized with `IMEM_SIZE` and `DMEM_SIZE` in `config.vh`.
 
 | addr   |  description                     |
 | -----------| -----------------------------|
@@ -163,12 +193,13 @@ When using the Vivado Hardware Server, you can use `scripts/prog_dev.tcl`.
 In `scripts/prog_dev.tcl`, please specify the IP ADDRESS and PORT number of the host where the Vivado Hardware Server is running.
 Once the specification is complete, you can write the bitstream to the board with `make conf`.
 
-For Tang Nano 20K, `make conf` uses Gowin Programmer CLI to write
+For Tang Nano 9K and 20K, `make conf` uses Gowin Programmer CLI to write
 `build/main.fs` to the FPGA SRAM. The configuration is lost when the
 board is powered off.
 
 ## How to Modify Memory Size?
-To change the memory size, you must modify the configuration on both the hardware and software sides.
+Set the memory sizes in `config.vh`, then run `make prog` to synchronize
+the linker script and regenerate the program and memory initialization files.
 
 ### Hardware Side
 On the hardware side, you can change the memory size by modifying the `config.vh` file.
@@ -182,11 +213,19 @@ For example, if you want to use 64KiB of DMEM (Data Memory), you would set: `` `
 ```
 
 ### Software Side
-The compiler is unaware of the amount of memory the hardware provides. The user must specify this configuration using the linker script (`app/link.ld`).
+The compiler uses the memory lengths in `app/link.ld`. At the start of
+`make prog`, `scripts/sync_link_memory.sh` checks both sizes in `config.vh`
+and updates the corresponding `LENGTH` values only when they differ. The
+stack starts at the end of DMEM through `_fstack`. Invalid sizes or an
+unrecognized linker memory layout stop the build before compilation.
+Sizes must be powers of two of at least four bytes; use integer arithmetic
+such as `(16*1024)`. Leave enough DMEM for static data and the stack; this
+synchronization does not verify stack usage.
 
-Specifically, you need to change the `LENGTH` value in the `MEMORY` section of `app/link.ld`.
+The synchronized values appear in the `MEMORY` section of `app/link.ld`.
 
-For example, if the hardware has 64KiB of DMEM, you would set the `LENGTH` to `0x00010000` (which is 65,536, or 64 * 1024): `dmem : ORIGIN = 0x10000000, LENGTH = 0x00010000`
+For example, `(64*1024)` for `DMEM_SIZE` produces
+`dmem : ORIGIN = 0x10000000, LENGTH = 0x00010000`.
 ```
 MEMORY {
     imem : ORIGIN = 0x00000000, LENGTH = 0x00008000

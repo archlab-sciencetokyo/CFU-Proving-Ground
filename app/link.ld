@@ -5,14 +5,14 @@ OUTPUT_ARCH("riscv")
 ENTRY(_start)
 
 MEMORY {
-    imem : ORIGIN = 0x00000000, LENGTH = 0x00008000
-    dmem : ORIGIN = 0x10000000, LENGTH = 0x00004000
+    imem : ORIGIN = 0x00000000, LENGTH = 0x00004000
+    dmem : ORIGIN = 0x10000000, LENGTH = 0x00001000
 }
 
 SECTIONS
 {
     .text : {
-        *(.text.init)
+        KEEP(*(.text.init))
         *(.text.*)
         *(.text)
     } > imem
@@ -31,7 +31,7 @@ SECTIONS
 
     .bss : {
         *(.bss.*)
-        *(.sbss)
+        *(.sbss*)
         *(.bss)
         *(COMMON)
         _end = .;

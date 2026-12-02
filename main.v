@@ -162,7 +162,7 @@ module m_dmem (
     output wire [31:0] rdata_o
 );
 
-    (* ram_style = "block" *) reg [31:0] dmem[0:`DMEM_ENTRIES-1];
+    (* ram_style = "block" *) reg [31:0] dmem[0:`DMEM_ENTRIES-1] /* synthesis syn_ramstyle = "block_ram" */;
     `include "memd.txt"
 
     wire [`DMEM_ADDRW-1:0] valid_addr = addr_i[`DMEM_ADDRW+1:2];
@@ -213,7 +213,7 @@ module vmem (
     output wire  [2:0] rdata_o
 );
 
-    reg [2:0] vmem[0:65535];
+    reg [2:0] vmem[0:65535] /* synthesis syn_ramstyle = "block_ram" */;
     integer i;
     initial begin
         for (i = 0; i < 65536; i = i + 1) begin

@@ -1,13 +1,13 @@
 # CFU Proving Ground since 2025-02    Copyright(c) 2025 Archlab. Science Tokyo
 # Released under the MIT license https://opensource.org/licenses/mit
 
-GCC     := /tools/cad/riscv/rv32ima/bin/riscv32-unknown-elf-gcc
-GPP     := /tools/cad/riscv/rv32ima/bin/riscv32-unknown-elf-g++
-OBJCOPY := /tools/cad/riscv/rv32ima/bin/riscv32-unknown-elf-objcopy
-OBJDUMP := /tools/cad/riscv/rv32ima/bin/riscv32-unknown-elf-objdump
+GCC     := /home/dkumagai/riscv/rv32im/bin/riscv32-unknown-elf-gcc
+GPP     := /home/dkumagai/riscv/rv32im/bin/riscv32-unknown-elf-g++
+OBJCOPY := /home/dkumagai/riscv/rv32im/bin/riscv32-unknown-elf-objcopy
+OBJDUMP := /home/dkumagai/riscv/rv32im/bin/riscv32-unknown-elf-objdump
 VIVADO  := /tools/Xilinx/Vivado/2024.1/bin/vivado
 VPP     := /tools/Xilinx/Vitis/2024.1/bin/v++
-RTLSIM  := /tools/cad/bin/verilator
+RTLSIM  := /usr/bin/verilator
 
 GOWIN_IDE       ?= /home/dkumagai/gowin/IDE
 GOWIN_SH        ?= $(GOWIN_IDE)/bin/gw_sh
@@ -15,16 +15,21 @@ GOWIN_PRELOAD   ?= /usr/lib/x86_64-linux-gnu/libfreetype.so.6
 GOWIN_LIB_PATH  ?= $(GOWIN_IDE)/lib
 GOWIN_PROGRAMMER_DIR ?= /home/dkumagai/gowin/Programmer/bin
 GOWIN_PROGRAMMER     ?= $(GOWIN_PROGRAMMER_DIR)/programmer_cli
-GOWIN_DEVICE         ?= GW2AR-18C
+GOWIN_DEVICE_tangnano20k := GW2AR-18C
+GOWIN_DEVICE_tangnano9k  := GW1NR-9C
+GOWIN_DEVICE         ?= $(GOWIN_DEVICE_$(TARGET))
 
 # TARGET := arty_a7
 # TARGET := cmod_a7
 # TARGET := nexys_a7
-TARGET := tangnano20k
+TARGET := tangnano9k
+# TARGET := tangnano20k
 
 USE_HLS ?= 0
+PROG_CFLAGS ?= -Os -ffunction-sections -fdata-sections
+PROG_LDFLAGS ?= -Wl,--gc-sections
 
-ifeq ($(TARGET),tangnano20k)
+ifneq ($(filter $(TARGET),tangnano20k tangnano9k),)
 FPGA_APP := gowin
 else
 FPGA_APP := vivado
@@ -45,9 +50,10 @@ build:
 	gcc -O2 dispemu/dispemu.c -o build/dispemu -lcairo -lX11
 
 prog:
+	sh scripts/sync_link_memory.sh
 	mkdir -p build
-	$(GCC) -Os -march=rv32im -mabi=ilp32 -nostartfiles -Iapp -Tapp/link.ld -o build/main.elf app/crt0.s app/*.c *.c
-	make initf
+	$(GCC) $(PROG_CFLAGS) -march=rv32im -mabi=ilp32 -nostartfiles -Iapp -Tapp/link.ld $(PROG_LDFLAGS) -o build/main.elf app/crt0.s app/*.c *.c
+	$(MAKE) initf
 
 imem_size =	$(shell grep -oP "\`define\s+IMEM_SIZE\s+\(\K[^)]*" config.vh | bc)
 dmem_size =	$(shell grep -oP "\`define\s+DMEM_SIZE\s+\(\K[^)]*" config.vh | bc)
@@ -102,7 +108,7 @@ ifeq ($(FPGA_APP),gowin)
 		exit 1; \
 	}
 	@if [ ! -f main.cst ] || [ ! -f main.sdc ]; then \
-		echo "Please run 'make init TARGET=tangnano20k' first."; \
+		echo "Please run 'make init TARGET=$(TARGET)' first."; \
 		exit 1; \
 	fi
 	env LD_PRELOAD="$(GOWIN_PRELOAD)" \
@@ -179,9 +185,9 @@ hls-sim:
 	$(RTLSIM) --binary --trace --top-module top -DUSE_HLS -Icfu --Wno-TIMESCALEMOD --Wno-WIDTHTRUNC --Wno-WIDTHEXPAND -o top *.v $$tmp_files
 
 init:
-	@if [ "$(TARGET)" = "tangnano20k" ]; then \
-		cp constr/tangnano20k.cst main.cst; \
-		cp constr/tangnano20k.sdc main.sdc; \
+	@if [ "$(FPGA_APP)" = "gowin" ]; then \
+		cp constr/$(TARGET).cst main.cst; \
+		cp constr/$(TARGET).sdc main.sdc; \
 	else \
 		cp constr/$(TARGET).xdc main.xdc; \
 	fi
@@ -191,4 +197,4 @@ clean:
 	rm -rf obj_dir rvcpu-32im* vivado* gowin .Xil vitis*
 
 reset-hard:
-	rm -rf obj_dir build rvcpu-32im* sample1.txt vivado* gowin .Xil build.tcl main.xdc main.cst main.sdc
+	rm -rf obj_dir build rvcpu-32im* sample1.txt vivado* gowin .Xil build.tcl main.xdc main.cst main.sdc memi.txt memd.txt

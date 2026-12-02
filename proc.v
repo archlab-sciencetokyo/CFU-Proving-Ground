@@ -460,7 +460,7 @@ module bimodal (
 );
 
     integer i;
-    (* ram_style = "block" *) reg [`PC_W-1:0] btb[0:`BTB_ENTRY-1];  // BTB, branch target buf
+    (* ram_style = "block" *) reg [`PC_W-1:0] btb[0:`BTB_ENTRY-1] /* synthesis syn_ramstyle = "block_ram" */;  // BTB, branch target buf
     initial for (i = 0; i < `BTB_ENTRY; i = i + 1) btb[i] = 0;  // init with weak untaken
 
     wire [1:0] w_cnt = (br_tkn_i) ? pat_hist_i + (pat_hist_i < 3) : pat_hist_i - (pat_hist_i > 0);

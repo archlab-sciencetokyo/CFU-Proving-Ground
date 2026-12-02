@@ -1,0 +1,18 @@
+// Tang Nano 9K / GW1NR-LV9QN88PC6/I5, device version C
+// Pin numbers are FPGA package pin numbers, not header positions.
+// Source: https://github.com/sipeed/TangNano-9K-example/blob/main/spi_lcd/src/lcd114_test.cst
+// ST7789 wiring follows Sipeed's SPI LCD example. Connect CS to GND
+// (always selected); main has no CS output. Supply the LCD appropriately.
+
+// Onboard 27 MHz oscillator
+IO_LOC  "clk_i" 52;
+IO_PORT "clk_i" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+
+IO_LOC  "st7789_SDA" 77;
+IO_PORT "st7789_SDA" IO_TYPE=LVCMOS33 DRIVE=8 PULL_MODE=NONE;
+IO_LOC  "st7789_SCL" 76;
+IO_PORT "st7789_SCL" IO_TYPE=LVCMOS33 DRIVE=8 PULL_MODE=NONE;
+IO_LOC  "st7789_DC" 49;
+IO_PORT "st7789_DC" IO_TYPE=LVCMOS33 DRIVE=8 PULL_MODE=NONE;
+IO_LOC  "st7789_RES" 47;
+IO_PORT "st7789_RES" IO_TYPE=LVCMOS33 DRIVE=8 PULL_MODE=NONE;

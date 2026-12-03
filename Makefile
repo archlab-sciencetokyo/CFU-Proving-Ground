@@ -5,8 +5,8 @@ GCC     := /home/dkumagai/riscv/rv32im/bin/riscv32-unknown-elf-gcc
 GPP     := /home/dkumagai/riscv/rv32im/bin/riscv32-unknown-elf-g++
 OBJCOPY := /home/dkumagai/riscv/rv32im/bin/riscv32-unknown-elf-objcopy
 OBJDUMP := /home/dkumagai/riscv/rv32im/bin/riscv32-unknown-elf-objdump
-VIVADO  := /tools/Xilinx/Vivado/2024.1/bin/vivado
-VPP     := /tools/Xilinx/Vitis/2024.1/bin/v++
+VIVADO  := /home/dkumagai/amd/2026.1/Vivado/bin/vivado
+VPP     :=/home/dkumagai/amd/2026.1/Vitis/2024.1/bin/v++
 RTLSIM  := /usr/bin/verilator
 
 GOWIN_IDE       ?= /home/dkumagai/gowin/IDE
@@ -19,10 +19,10 @@ GOWIN_DEVICE_tangnano20k := GW2AR-18C
 GOWIN_DEVICE_tangnano9k  := GW1NR-9C
 GOWIN_DEVICE         ?= $(GOWIN_DEVICE_$(TARGET))
 
-# TARGET := arty_a7
+TARGET := arty_a7
 # TARGET := cmod_a7
 # TARGET := nexys_a7
-TARGET := tangnano9k
+# TARGET := tangnano9k
 # TARGET := tangnano20k
 
 USE_HLS ?= 0

@@ -190,6 +190,9 @@ When the FPGA is configured, an application displays many random characters, sim
 > For Nexys A7, connect to JXADC.
 > ![nexys](figures/nexys.JPEG)
 >
+> For Tang Nano 20K, connect the ST7789 TFT LCD as shown below, using the pin assignments in `constr/tangnano20k.cst`.
+> ![Tang Nano 20K with ST7789 TFT LCD](figures/tangnano.jpeg)
+>
 
 For each board, connect the ST7789 signals according to its constraint file
 in `constr/` (`.xdc` for Vivado, `.cst` for Gowin). Adjust the assignments

@@ -88,6 +88,31 @@ architecture. Use ldconfig -p | grep libfreetype.so.6 to locate the
 library. If Gowin EDA runs without the preload workaround, this
 variable can be left empty.
 
+### Operating clock frequency
+
+Set `CLK_FREQ_MHZ` in `config.vh` to the desired operating frequency in MHz.
+For Tang Nano 9K and 20K, use a positive integer literal. Both targets read
+this setting on each `make bit` and generate an rPLL from the onboard
+27 MHz oscillator. The build accepts only exact frequencies that satisfy
+the device's divider, PFD, VCO, and output frequency limits; it stops with
+an error instead of rounding an unsupported frequency. For example, 75,
+108, and 135 MHz can be generated. The current setting of 160 MHz cannot
+be generated exactly by this rPLL configuration; change it to a supported
+value before building a Tang Nano target. Use 75 MHz to retain the previous
+Gowin operating frequency.
+
+PLL frequency generation does not guarantee that the whole design meets
+timing at that frequency. Check the placement and routing timing report.
+The `.sdc` input clock remains 27 MHz regardless of `CLK_FREQ_MHZ`.
+After updating to this build flow, rerun `make init TARGET=<board>` once
+to refresh `build.tcl`.
+
+The clock configuration tests run without Gowin EDA:
+
+```bash
+tclsh tests/gowin_pll.test
+```
+
 ## Step (3) : RTL simulation of main.c on a RISC-V processor with display emulator
 This project uses Verilator and a custom display emulator.
 The following command is used to compile the project.

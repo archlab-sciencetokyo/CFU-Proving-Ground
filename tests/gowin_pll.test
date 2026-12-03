@@ -1,0 +1,159 @@
+# Run from any directory: tclsh tests/gowin_pll.test
+package require tcltest 2
+namespace import ::tcltest::*
+set repo [file dirname [file dirname [file normalize [info script]]]]
+source [file join $repo constr gowin_pll.tcl]
+set scratch [makeDirectory gowin_pll_tests [temporaryDirectory]]
+set part9 GW1NR-LV9QN88PC6/I5
+set part20 GW2AR-LV18QN88C8/I7
+
+proc write_text {path contents} {
+    set fd [open $path w]
+    puts $fd $contents
+    close $fd
+}
+
+test config-comments {Ignore commented-out definitions and trailing comments} -body {
+    set path [file join $scratch config.vh]
+    write_text $path {/* `define CLK_FREQ_MHZ 160
+    `define CLK_FREQ_MHZ 200 */
+    // `define CLK_FREQ_MHZ 300
+    `define CLK_FREQ_MHZ 75 // operating clock
+    }
+    read_gowin_clock_mhz $path
+} -result 75
+
+test config-invalid {Missing, duplicate, empty, and invalid definitions fail} -body {
+    set result {}
+    foreach contents [list {} {`define CLK_FREQ_MHZ} \
+        "`define CLK_FREQ_MHZ 75\n`define CLK_FREQ_MHZ 108"] {
+        write_text $path $contents
+        lappend result [catch {read_gowin_clock_mhz $path}]
+    }
+    foreach value {0 -1 75.5 75MHz 075 (75) {75 + 1} {[exit]}} {
+        write_text $path "`define CLK_FREQ_MHZ $value"
+        lappend result [catch {read_gowin_clock_mhz $path}]
+    }
+    lsort -unique $result
+} -result 1
+
+test pll-previous {75 MHz retains the previous settings on both devices} -body {
+    list [select_gowin_rpll 75 $part9] [select_gowin_rpll 75 $part20]
+} -result {{idiv 9 fbdiv 25 odiv 8} {idiv 9 fbdiv 25 odiv 8}}
+
+test pll-new {135 MHz uses a different divider ratio} -body {
+    select_gowin_rpll 135 $part9
+} -result {idiv 1 fbdiv 5 odiv 4}
+
+test pll-device-limits {621 MHz is allowed only by the 20K PLL limits} -body {
+    list [catch {select_gowin_rpll 621 $part9}] [select_gowin_rpll 621 $part20]
+} -result {1 {idiv 1 fbdiv 23 odiv 2}}
+
+test pll-reject {Reject inexact ratios, low PFD, invalid VCO and excessive output} -body {
+    set result {}
+    foreach part [list $part9 $part20] {
+        foreach freq {160 100 1 3 1000} {
+            lappend result [catch {select_gowin_rpll $freq $part}]
+        }
+    }
+    lsort -unique $result
+} -result 1
+
+# Exercise each real board script in an isolated project. The fixture validates
+# the ModGen GUI inputs against two known frequency cases and emits primitive
+# parameters independently, allowing the generated-RTL checks to run as well.
+set mock_ide [file join $scratch ide]
+file mkdir [file join $mock_ide bin]
+set mock [file join $mock_ide bin GowinModGen]
+write_text $mock "#![info nameofexecutable]\n"
+set fd [open $mock a]
+puts $fd {
+    set fd [open [lindex $argv 1] r]
+    set contents [read $fd]
+    close $fd
+    set opts [dict create {*}$contents]
+    set ratio [list [dict get $opts -idiv_sel] [dict get $opts -fbdiv_sel] [dict get $opts -odiv_sel]]
+    switch -- $ratio {
+        {9 25 8} { set primitive {8 24 8} }
+        {1 5 4} { set primitive {0 4 4} }
+        default { error "Unexpected ModGen dividers: $ratio" }
+    }
+    lassign $primitive idiv fbdiv odiv
+    if {[info exists ::env(GOWIN_TEST_BAD_RTL)]} { set fbdiv 240 }
+    set fd [open [file join [dict get $opts -path] gowin_rpll.v] w]
+    puts $fd "module Gowin_rPLL;\noutput clkout;\noutput lock;\ninput clkin;"
+    foreach {parameter value} [list IDIV_SEL $idiv FBDIV_SEL $fbdiv ODIV_SEL $odiv \
+        FCLKIN {"27"} DEVICE "\"[dict get $opts -dev_type]\""] {
+        puts $fd "defparam rpll_inst.$parameter = $value;"
+    }
+    puts $fd endmodule
+    close $fd
+}
+close $fd
+file attributes $mock -permissions 0755
+set project [file join $scratch project]
+file mkdir [file join $project constr]
+file copy [file join $repo constr gowin_pll.tcl] [file join $project constr]
+
+proc board_interpreter {board freq} {
+    global repo project mock_ide
+    write_text [file join $project config.vh] "`define CLK_FREQ_MHZ $freq"
+    set child [interp create]
+    $child eval [list set ::env(GOWIN_IDE) $mock_ide]
+    $child eval {
+        set created 0
+        set added {}
+        set ran 0
+        proc create_project {args} { incr ::created }
+        proc add_file {args} { lappend ::added [lindex $args end] }
+        proc set_option {args} {}
+        proc run {args} { set ::ran 1 }
+    }
+    set saved [pwd]
+    cd $project
+    try {
+        # make init copies this exact script to the repository root.
+        file copy -force [file join $repo constr build_${board}.tcl] build.tcl
+        set code [catch {$child eval {source build.tcl}} message]
+        return [list $child $code $message]
+    } finally { cd $saved }
+}
+
+test board-build {Both board entry points read each frequency and add the PLL} -body {
+    set result {}
+    foreach board {tangnano9k tangnano20k} {
+        foreach freq {75 135} {
+            lassign [board_interpreter $board $freq] child code message
+            if {$code} { error $message }
+            lappend result [$child eval {
+                list $created $ran [expr {[lsearch -glob $added */gowin_rpll.v] >= 0}]
+            }]
+            interp delete $child
+        }
+    }
+    lsort -unique $result
+} -result {{1 1 1}}
+
+test board-reject {Unsupported frequency fails before project creation} -body {
+    set result {}
+    foreach board {tangnano9k tangnano20k} {
+        lassign [board_interpreter $board 160] child code message
+        lappend result [list $code [$child eval {set created}] \
+            [string match {*Cannot generate CLK_FREQ_MHZ=160 MHz exactly*} $message]]
+        interp delete $child
+    }
+    lsort -unique $result
+} -result {{1 0 1}}
+
+test rtl-mismatch {Reject mismatching output even if it contains the expected prefix} -body {
+    set ::env(GOWIN_TEST_BAD_RTL) 1
+    try {
+        lassign [board_interpreter tangnano9k 75] child code message
+        set result [list $code [string match {*FBDIV_SEL = 24} $message] [$child eval {set ran}]]
+        interp delete $child
+        set result
+    } finally { unset ::env(GOWIN_TEST_BAD_RTL) }
+} -result {1 1 0}
+
+removeDirectory $scratch
+cleanupTests

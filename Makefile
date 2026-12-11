@@ -42,21 +42,42 @@ PART_cmod_a7  := xc7a35ticpg236-1L
 HLS_PART = $(or $(PART_$(TARGET)),$(error HLS is not supported for TARGET=$(TARGET)))
 HLS_CFG  := constr/cfu_hls.cfg
 
-.PHONY: build prog run bit conf init clean
+.PHONY: build prog initf run bit conf init clean
 all: prog build
 
 build:
 	$(RTLSIM) --binary --trace --top-module top --Wno-WIDTHTRUNC --Wno-WIDTHEXPAND -o top *.v
 	gcc -O2 dispemu/dispemu.c -o build/dispemu -lcairo -lX11
 
+# Strip comments before reading a Verilog definition, without expanding macros.
+define read_memory_size
+$(or $(shell config=$$(cpp -fpreprocessed -P -w -x c config.vh) || exit 1; \
+	expression=$$(printf '%s\n' "$$config" | awk -v name='$(1)' '\
+		$$1 == "`define" && $$2 == name { \
+			sub(/^[[:blank:]]*`define[[:blank:]]+[^[:blank:]]+[[:blank:]]+/, ""); \
+			expression = $$0; count++; \
+		} \
+		END { if (count == 1 && expression ~ /^[[:blank:]0-9()+*\/%-]+$$/) print expression; }'); \
+	test -n "$$expression" || exit 1; \
+	value=$$(printf 'scale=20; (%s)\n' "$$expression" | BC_LINE_LENGTH=0 bc) || exit 1; \
+	printf '%s\n' "$$value" | awk '/^[0-9]+(\.0+)?$$/ && $$0 >= 4 && $$0 <= 268435456 { \
+		size = $$0 + 0; \
+		while (size % 2 == 0) size /= 2; \
+		if (size == 1) printf "%d\n", $$0; \
+	}'),$(error Invalid $(1) in config.vh. Define it once using integer arithmetic that yields a power of two between 4 and 268435456 bytes))
+endef
+
+imem_size = $(call read_memory_size,IMEM_SIZE)
+dmem_size = $(call read_memory_size,DMEM_SIZE)
+
 prog:
-	sh scripts/sync_link_memory.sh
 	mkdir -p build
-	$(GCC) $(PROG_CFLAGS) -march=rv32im -mabi=ilp32 -nostartfiles -Iapp -Tapp/link.ld $(PROG_LDFLAGS) -o build/main.elf app/crt0.s app/*.c *.c
+	$(GCC) $(PROG_CFLAGS) -march=rv32im -mabi=ilp32 -nostartfiles \
+		-Wl,--defsym,IMEM_SIZE=$(imem_size) \
+		-Wl,--defsym,DMEM_SIZE=$(dmem_size) \
+		-Iapp -Tapp/link.ld $(PROG_LDFLAGS) -o build/main.elf app/crt0.s app/*.c *.c
 	$(MAKE) initf
 
-imem_size =	$(shell grep -oP "\`define\s+IMEM_SIZE\s+\(\K[^)]*" config.vh | bc)
-dmem_size =	$(shell grep -oP "\`define\s+DMEM_SIZE\s+\(\K[^)]*" config.vh | bc)
 initf:
 	$(OBJDUMP) -D build/main.elf > build/main.dump
 	$(OBJCOPY) -O binary --only-section=.text build/main.elf build/memi.bin.tmp; \

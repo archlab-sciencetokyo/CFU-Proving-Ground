@@ -154,8 +154,8 @@ Select the board using `TARGET` in `Makefile`, or pass `TARGET` on the command l
 | Tang Nano 20K | `tangnano20k` |
 
 Adjust `IMEM_SIZE` and `DMEM_SIZE` in `config.vh` to fit the application
-and the selected FPGA. `make prog` synchronizes `app/link.ld` with these
-values; selecting a board does not change the memory sizes automatically.
+and the selected FPGA. `make prog` passes these sizes to the linker and
+uses them to generate the memory initialization files.
 
 Copy build.tcl and the appropriate constraint files using the following command.
 Vivado targets use `main.xdc`, while Tang Nano 9K and 20K use both `main.cst` and `main.sdc`.
@@ -200,15 +200,13 @@ to match the actual wiring, then rerun `make init`. The Tang Nano targets
 have no LCD CS output, so connect LCD CS to GND for continuous selection.
 
 ## Memory Map
-The default memory map is shown below.
-The sizes of instruction memory and data memory can be changed in `config.vh`.
-At the start of `make prog`, `app/link.ld` memory lengths are automatically
-synchronized with `IMEM_SIZE` and `DMEM_SIZE` in `config.vh`.
+The table shows the default memory map. Set the instruction and data
+memory sizes in `config.vh`.
 
 | addr   |  description                     |
 | -----------| -----------------------------|
-| 0x00000000 - 0x00007FFF | 32KiB Instruction Memory     |
-| 0x10000000 - 0x10003FFF | 16KiB Data Memory            |
+| 0x00000000 - 0x00003FFF | 16KiB Instruction Memory     |
+| 0x10000000 - 0x10000FFF | 4KiB Data Memory              |
 | 0x20000000 - 0x2000FFFF | 64KiB Video Memory    |
 | 0x40000000 | performance counter control (0: reset, 1: start, 2: stop)|
 | 0x40000004 | mcycle                  |
@@ -226,40 +224,21 @@ For Tang Nano 9K and 20K, `make conf` uses Gowin Programmer CLI to write
 board is powered off.
 
 ## How to Modify Memory Size?
-Set the memory sizes in `config.vh`, then run `make prog` to synchronize
-the linker script and regenerate the program and memory initialization files.
-
-### Hardware Side
-On the hardware side, you can change the memory size by modifying the `config.vh` file.
-The unit is in bytes.
-For example, if you want to use 64KiB of DMEM (Data Memory), you would set: `` `define DMEM_SIZE (64*1024) ``
+Set `IMEM_SIZE` and `DMEM_SIZE` in `config.vh` in bytes, then run `make prog`
+to rebuild the program and memory initialization files. The sizes must
+be powers of two of at least four bytes. You can use integer arithmetic
+such as `(16*1024)`.
 
 ```verilog
 // ram
-`define IMEM_SIZE (32*1024) // instruction memory size in byte
-`define DMEM_SIZE (16*1024) // data memory size in byte
+`define IMEM_SIZE (16*1024) // instruction memory size in bytes
+`define DMEM_SIZE (4*1024)  // data memory size in bytes
 ```
 
-### Software Side
-The compiler uses the memory lengths in `app/link.ld`. At the start of
-`make prog`, `scripts/sync_link_memory.sh` checks both sizes in `config.vh`
-and updates the corresponding `LENGTH` values only when they differ. The
-stack starts at the end of DMEM through `_fstack`. Invalid sizes or an
-unrecognized linker memory layout stop the build before compilation.
-Sizes must be powers of two of at least four bytes; use integer arithmetic
-such as `(16*1024)`. Leave enough DMEM for static data and the stack; this
-synchronization does not verify stack usage.
+The linker uses these values as the `imem` and `dmem` region lengths and
+sets the initial stack pointer `_fstack` to the end of DMEM. Leave enough
+DMEM for static data and the stack.
 
-The synchronized values appear in the `MEMORY` section of `app/link.ld`.
-
-For example, `(64*1024)` for `DMEM_SIZE` produces
-`dmem : ORIGIN = 0x10000000, LENGTH = 0x00010000`.
-```
-MEMORY {
-    imem : ORIGIN = 0x00000000, LENGTH = 0x00008000
-    dmem : ORIGIN = 0x10000000, LENGTH = 0x00004000
-}
-```
 > [!NOTE]
 > Even if FPGA board has sufficient Block RAM, you might be unable to generate a bitstream in Vivado when you increase the size of the `dmem`.
 > This is likely because the `dmem` description does not adhere to the Vivado User Guide.

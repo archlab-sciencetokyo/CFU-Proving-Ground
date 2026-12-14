@@ -19,11 +19,11 @@ GOWIN_DEVICE_tangnano20k := GW2AR-18C
 GOWIN_DEVICE_tangnano9k  := GW1NR-9C
 GOWIN_DEVICE         ?= $(GOWIN_DEVICE_$(TARGET))
 
-TARGET := arty_a7
+# TARGET := arty_a7
 # TARGET := cmod_a7
 # TARGET := nexys_a7
 # TARGET := tangnano9k
-# TARGET := tangnano20k
+TARGET := tangnano20k
 
 USE_HLS ?= 0
 PROG_CFLAGS ?= -Os -ffunction-sections -fdata-sections

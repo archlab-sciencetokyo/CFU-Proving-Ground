@@ -88,6 +88,16 @@ architecture. Use ldconfig -p | grep libfreetype.so.6 to locate the
 library. If Gowin EDA runs without the preload workaround, this
 variable can be left empty.
 
+### Gowin memory constraints
+
+Tang Nano 9K and 20K load `constr/gowin_memory.gsc` to map the data
+memory, framebuffer and branch target buffer to BSRAM. Gowin-specific
+memory attributes are kept in this constraint file rather than the Verilog
+sources. Update the constraint paths if the RTL hierarchy changes.
+
+After updating the build scripts, run `make init TARGET=tangnano9k` or
+`make init TARGET=tangnano20k` again to refresh `build.tcl` before building.
+
 ### Operating clock frequency
 
 Set `CLK_FREQ_MHZ` in `config.vh` to the desired operating frequency in MHz.

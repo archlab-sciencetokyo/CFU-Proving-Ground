@@ -39,7 +39,7 @@ close $main_fd
 add_file -type verilog $gowin_main
 add_file -type cst     $top_dir/main.cst
 add_file -type sdc     $top_dir/main.sdc
-add_file -type gsc     [file join $top_dir constr gowin_memory.gsc]
+add_file -type gsc     $top_dir/main.gsc
 
 set_option -top_module main
 set_option -include_path $top_dir

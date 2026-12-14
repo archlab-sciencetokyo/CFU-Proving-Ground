@@ -9,6 +9,7 @@ build.tcl
 main.xdc
 main.cst
 main.sdc
+main.gsc
 *.vcd
 vitis/
 cfu/

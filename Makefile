@@ -22,8 +22,8 @@ GOWIN_DEVICE         ?= $(GOWIN_DEVICE_$(TARGET))
 # TARGET := arty_a7
 # TARGET := cmod_a7
 # TARGET := nexys_a7
-# TARGET := tangnano9k
-TARGET := tangnano20k
+TARGET := tangnano9k
+# TARGET := tangnano20k
 
 USE_HLS ?= 0
 PROG_CFLAGS ?= -Os -ffunction-sections -fdata-sections
@@ -128,7 +128,7 @@ ifeq ($(FPGA_APP),gowin)
 		echo "Gowin shell not found: $(GOWIN_SH)"; \
 		exit 1; \
 	}
-	@if [ ! -f main.cst ] || [ ! -f main.sdc ]; then \
+	@if [ ! -f main.cst ] || [ ! -f main.sdc ] || [ ! -f main.gsc ]; then \
 		echo "Please run 'make init TARGET=$(TARGET)' first."; \
 		exit 1; \
 	fi
@@ -209,6 +209,7 @@ init:
 	@if [ "$(FPGA_APP)" = "gowin" ]; then \
 		cp constr/$(TARGET).cst main.cst; \
 		cp constr/$(TARGET).sdc main.sdc; \
+		cp constr/gowin_memory.gsc main.gsc; \
 	else \
 		cp constr/$(TARGET).xdc main.xdc; \
 	fi
@@ -218,4 +219,4 @@ clean:
 	rm -rf obj_dir rvcpu-32im* vivado* gowin .Xil vitis*
 
 reset-hard:
-	rm -rf obj_dir build rvcpu-32im* sample1.txt vivado* gowin .Xil build.tcl main.xdc main.cst main.sdc memi.txt memd.txt
+	rm -rf obj_dir build rvcpu-32im* sample1.txt vivado* gowin .Xil build.tcl main.xdc main.cst main.sdc main.gsc memi.txt memd.txt
